@@ -24,18 +24,20 @@ const { instantProfiles, loadInstantProfiles, toggleProfile } = useInstantProfil
 let unsubscribeFromWebSocket: (() => void) | null = null
 
 onMounted(async () => {
-  // Load instant profiles
-  await loadInstantProfiles()
-
-  // Subscribe to websocket events
+  // Subscribe first so no update between connect and subscription is missed.
   unsubscribeFromWebSocket = subscribeToWebSocket({
-    onConnected: () => {
-      loadControls()
+    // The mount load below covers the first connection; only a reconnect may
+    // have missed updates while the socket was down.
+    onConnected: (reconnected: boolean) => {
+      if (reconnected) void loadControls()
     },
     onUpdate: (sensorId: number) => {
       updateControl(sensorId)
     },
   })
+
+  // Load base data for every tab explicitly, independent of websocket timing.
+  await Promise.all([loadInstantProfiles(), loadControls()])
 })
 
 onUnmounted(() => {

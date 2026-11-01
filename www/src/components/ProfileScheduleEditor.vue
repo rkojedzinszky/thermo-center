@@ -25,6 +25,7 @@ const {
   reloadDaytypeView,
   firstSensorId,
   firstDaytypeId,
+  cancelReloads,
 } = useScheduleReload()
 
 onMounted(() => {
@@ -44,8 +45,10 @@ watch(axis, (next) => {
 })
 
 onUnmounted(() => {
-  // Don't lose debounced temperature edits on navigation.
+  // Flush debounced temperature edits (writes must complete) and abort any
+  // in-flight list fetch whose result we will never show.
   void flushAll()
+  cancelReloads()
 })
 </script>
 

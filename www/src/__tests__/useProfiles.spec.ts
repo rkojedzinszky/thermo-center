@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import api from '../utils/api'
-import { ResponseError, type Profile } from '../api'
+import { ResponseError, FetchError, type Profile } from '../api'
 import { useProfiles } from '../composables/useProfiles'
 import { makeProfile as makeBaseProfile } from './factories'
 
@@ -61,8 +61,8 @@ describe('useProfiles', () => {
       meta: {},
     })
 
-    const { loadProfiles, entriesFor } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor } = useProfiles()
+    await loadEntriesFor({})
 
     const entries = entriesFor(CONTROL, DAYTYPE)
     expect(entries.map((entry) => entry.id)).toEqual([1, 2])
@@ -70,8 +70,8 @@ describe('useProfiles', () => {
   })
 
   it('optimistically adds an entry and replaces it with the created one', async () => {
-    const { loadProfiles, entriesFor, addEntry } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, addEntry } = useProfiles()
+    await loadEntriesFor({})
 
     let resolveCreate: (value: Profile) => void = () => {}
     mockedApi.createProfile.mockReturnValue(
@@ -99,8 +99,8 @@ describe('useProfiles', () => {
   it('rolls back a failed add', async () => {
     mockedApi.createProfile.mockRejectedValue(new Error('boom'))
 
-    const { loadProfiles, entriesFor, addEntry } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, addEntry } = useProfiles()
+    await loadEntriesFor({})
     await addEntry(CONTROL, DAYTYPE, 6 * 3600, 20)
 
     expect(entriesFor(CONTROL, DAYTYPE)).toHaveLength(0)
@@ -111,8 +111,8 @@ describe('useProfiles', () => {
     mockedApi.listProfile.mockResolvedValue({ objects: [makeProfile({ id: 1 })], meta: {} })
     mockedApi.patchProfile.mockResolvedValue(makeProfile({ id: 1, targetTemp: 22 }))
 
-    const { loadProfiles, entriesFor, setEntryTemp } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, setEntryTemp } = useProfiles()
+    await loadEntriesFor({})
 
     setEntryTemp(1, 22)
     expect(entriesFor(CONTROL, DAYTYPE)[0]?.targetTemp).toBe(22)
@@ -131,8 +131,8 @@ describe('useProfiles', () => {
     mockedApi.patchProfile.mockRejectedValue(new Error('boom'))
     mockedApi.getProfile.mockResolvedValue(makeProfile({ id: 1, targetTemp: 20 }))
 
-    const { loadProfiles, entriesFor, statusFor, setEntryTemp } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, statusFor, setEntryTemp } = useProfiles()
+    await loadEntriesFor({})
 
     setEntryTemp(1, 25)
     await vi.advanceTimersByTimeAsync(500)
@@ -147,8 +147,8 @@ describe('useProfiles', () => {
     mockedApi.listProfile.mockResolvedValue({ objects: [makeProfile({ id: 1 })], meta: {} })
     mockedApi.deleteProfile.mockResolvedValue(undefined)
 
-    const { loadProfiles, entriesFor, removeEntry } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, removeEntry } = useProfiles()
+    await loadEntriesFor({})
     await removeEntry(1)
 
     expect(mockedApi.deleteProfile).toHaveBeenCalledWith({ id: 1 })
@@ -159,8 +159,8 @@ describe('useProfiles', () => {
     mockedApi.listProfile.mockResolvedValue({ objects: [makeProfile({ id: 1 })], meta: {} })
     mockedApi.deleteProfile.mockRejectedValue(new Error('boom'))
 
-    const { loadProfiles, entriesFor, removeEntry } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, removeEntry } = useProfiles()
+    await loadEntriesFor({})
     await removeEntry(1)
 
     expect(entriesFor(CONTROL, DAYTYPE)).toHaveLength(1)
@@ -169,8 +169,8 @@ describe('useProfiles', () => {
   it('cleans up a created entry that was removed while the create was in flight', async () => {
     mockedApi.deleteProfile.mockResolvedValue(undefined)
 
-    const { loadProfiles, entriesFor, addEntry, removeEntry } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, addEntry, removeEntry } = useProfiles()
+    await loadEntriesFor({})
 
     let resolveCreate: (value: Profile) => void = () => {}
     mockedApi.createProfile.mockReturnValue(
@@ -196,8 +196,8 @@ describe('useProfiles', () => {
     mockedApi.patchProfile.mockRejectedValue(new Error('boom'))
     mockedApi.getProfile.mockRejectedValue(new Error('network'))
 
-    const { loadProfiles, entriesFor, statusFor, setEntryTemp } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, statusFor, setEntryTemp } = useProfiles()
+    await loadEntriesFor({})
 
     setEntryTemp(1, 25)
     await vi.advanceTimersByTimeAsync(500)
@@ -217,8 +217,8 @@ describe('useProfiles', () => {
       new ResponseError(new Response(null, { status: 404 }), 'Not found'),
     )
 
-    const { loadProfiles, entriesFor, setEntryTemp } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, setEntryTemp } = useProfiles()
+    await loadEntriesFor({})
 
     setEntryTemp(1, 25)
     await vi.advanceTimersByTimeAsync(500)
@@ -232,8 +232,8 @@ describe('useProfiles', () => {
     mockedApi.listProfile.mockResolvedValue({ objects: [makeProfile({ id: 1 })], meta: {} })
     mockedApi.patchProfile.mockResolvedValue(makeProfile({ id: 1, targetTemp: 23 }))
 
-    const { loadProfiles, setEntryTemp, flushAll } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, setEntryTemp, flushAll } = useProfiles()
+    await loadEntriesFor({})
 
     setEntryTemp(1, 23)
     expect(mockedApi.patchProfile).not.toHaveBeenCalled()
@@ -253,7 +253,10 @@ describe('useProfiles', () => {
     const { loadEntriesFor, entriesFor } = useProfiles()
     await loadEntriesFor({ control: CONTROL_ID })
 
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: CONTROL_ID })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { control: CONTROL_ID },
+      { signal: expect.anything() },
+    )
     expect(entriesFor(CONTROL, DAYTYPE)).toHaveLength(1)
     expect(entriesFor(CONTROL, DAYTYPE)[0]?.id).toBe(5)
   })
@@ -262,29 +265,66 @@ describe('useProfiles', () => {
     const { loadEntriesFor } = useProfiles()
     await loadEntriesFor({ daytype: DAYTYPE_ID })
 
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ daytype: DAYTYPE_ID })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { daytype: DAYTYPE_ID },
+      { signal: expect.anything() },
+    )
   })
 
-  it('ignores a stale slice response when a newer load wins', async () => {
-    let resolveFirst!: (value: { objects: ReturnType<typeof makeProfile>[]; meta: object }) => void
+  it('aborts the superseded slice fetch when a newer load starts', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const signals: AbortSignal[] = []
     mockedApi.listProfile
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveFirst = resolve
-        }),
-      )
+      .mockImplementationOnce((_params: unknown, init?: RequestInit) => {
+        const signal = init?.signal as AbortSignal
+        signals.push(signal)
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () =>
+            // Same shape the generated client throws: a FetchError wrapping
+            // the underlying AbortError.
+            reject(new FetchError(new DOMException('Aborted', 'AbortError'))),
+          )
+        })
+      })
       .mockResolvedValue({
         objects: [makeProfile({ id: 9, control: '/api/v1/control/2/', start: '09:00:00' })],
         meta: {},
       })
 
-    const { loadEntriesFor, entriesFor } = useProfiles()
+    const { loadEntriesFor, entriesFor, lastError } = useProfiles()
     const first = loadEntriesFor({ control: CONTROL_ID })
     await loadEntriesFor({ control: 2 })
-    resolveFirst({ objects: [makeProfile({ id: 1, start: '06:00:00' })], meta: {} })
     await first
 
-    // The superseded first response must not clobber the newer slice.
+    // The superseded fetch was cancelled explicitly, its abort was swallowed,
+    // and the newer slice stands.
+    expect(signals[0]?.aborted).toBe(true)
     expect(entriesFor('/api/v1/control/2/', DAYTYPE)[0]?.id).toBe(9)
+    expect(lastError.value).toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
+  it('swallows any error from a request whose signal was aborted', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let signal!: AbortSignal
+    mockedApi.listProfile.mockImplementationOnce((_params: unknown, init?: RequestInit) => {
+      signal = init?.signal as AbortSignal
+      return new Promise((_resolve, reject) => {
+        // Deliberately unrelated error: the aborted signal alone must be
+        // enough to treat it as cancellation.
+        signal.addEventListener('abort', () => reject(new Error('boom')))
+      })
+    })
+
+    const { loadEntriesFor, lastError } = useProfiles()
+    const first = loadEntriesFor({ control: CONTROL_ID })
+    await loadEntriesFor({ control: 2 })
+    await first
+
+    expect(signal.aborted).toBe(true)
+    expect(lastError.value).toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
   })
 })

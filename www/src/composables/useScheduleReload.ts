@@ -91,6 +91,15 @@ export function useScheduleReload() {
     })
   }
 
+  /**
+   * Abort the in-flight profile slice fetch (e.g. when leaving the Schedules
+   * view). Base lists are shared app-wide state, never cancelled; pending
+   * writes are deliberately left alone.
+   */
+  function cancelReloads(): void {
+    useProfiles().cancelLoads()
+  }
+
   return {
     isReloading,
     reloadInitialView,
@@ -98,5 +107,6 @@ export function useScheduleReload() {
     reloadDaytypeView,
     firstSensorId,
     firstDaytypeId,
+    cancelReloads,
   }
 }

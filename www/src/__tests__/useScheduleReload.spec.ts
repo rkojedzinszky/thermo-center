@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import api from '../utils/api'
+import { FetchError } from '../api'
 import { useScheduleReload } from '../composables/useScheduleReload'
 import { useProfiles } from '../composables/useProfiles'
+import { useControls } from '../composables/useControls'
 import { CONTROL_URI, DAYTYPE_URI, makeControl, makeDayType, makeProfile } from './factories'
 
 vi.mock('../utils/api', () => ({
@@ -49,7 +51,10 @@ describe('useScheduleReload', () => {
     expect(mockedApi.listDayType).toHaveBeenCalledTimes(1)
     // No unfiltered profile fetch: only the default (first) sensor's slice.
     expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 1 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { control: 1 },
+      { signal: expect.anything() },
+    )
   })
 
   it('loads the day-type slice when the grouping switched during loading', async () => {
@@ -66,7 +71,36 @@ describe('useScheduleReload', () => {
     await reloadInitialView(() => 'daytype')
 
     expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ daytype: 1 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { daytype: 1 },
+      { signal: expect.anything() },
+    )
+  })
+
+  it('loads the slice when a base-list load overlaps the initial load', async () => {
+    mockedApi.listControl.mockResolvedValue({
+      objects: [makeControl(1, 'Living Room')],
+      meta: {},
+    })
+    mockedApi.listDayType.mockResolvedValue({
+      objects: [makeDayType(1, 'workday')],
+      meta: {},
+    })
+
+    const { reloadInitialView } = useScheduleReload()
+    const { loadControls } = useControls()
+
+    // The websocket's onConnected handler may race the view's own load.
+    const pending = reloadInitialView()
+    void loadControls()
+    await pending
+
+    // One shared request, and the slice still loads afterwards.
+    expect(mockedApi.listControl).toHaveBeenCalledTimes(1)
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { control: 1 },
+      { signal: expect.anything() },
+    )
   })
 
   it('ignores previously persisted selection state', async () => {
@@ -86,7 +120,10 @@ describe('useScheduleReload', () => {
     const { reloadInitialView } = useScheduleReload()
     await reloadInitialView()
 
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 1 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { control: 1 },
+      { signal: expect.anything() },
+    )
     expect(localStorage.getItem('profile_group_axis')).toBe('daytype')
     expect(localStorage.getItem('profile_sensor')).toBe('2')
     expect(localStorage.getItem('profile_daytype')).toBe('2')
@@ -106,8 +143,8 @@ describe('useScheduleReload', () => {
       objects: [makeProfile(1, '06:00:00', 20)],
       meta: {},
     })
-    const { loadProfiles, entriesFor, setEntryTemp } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor, setEntryTemp } = useProfiles()
+    await loadEntriesFor({})
     expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
 
     setEntryTemp(1, 23)
@@ -121,7 +158,10 @@ describe('useScheduleReload', () => {
       id: 1,
       patchProfileRequest: { targetTemp: 23 },
     })
-    expect(mockedApi.listProfile).toHaveBeenLastCalledWith({ control: 1 })
+    expect(mockedApi.listProfile).toHaveBeenLastCalledWith(
+      { control: 1 },
+      { signal: expect.anything() },
+    )
   })
 
   it('reports reloading state while in flight', async () => {
@@ -147,7 +187,10 @@ describe('useScheduleReload', () => {
     const { reloadSensorView } = useScheduleReload()
     await reloadSensorView(2)
 
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 2 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { control: 2 },
+      { signal: expect.anything() },
+    )
     expect(mockedApi.listControl).not.toHaveBeenCalled()
     expect(mockedApi.listDayType).not.toHaveBeenCalled()
   })
@@ -156,7 +199,10 @@ describe('useScheduleReload', () => {
     const { reloadDaytypeView } = useScheduleReload()
     await reloadDaytypeView(2)
 
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ daytype: 2 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith(
+      { daytype: 2 },
+      { signal: expect.anything() },
+    )
     expect(mockedApi.listControl).not.toHaveBeenCalled()
     expect(mockedApi.listDayType).not.toHaveBeenCalled()
   })
@@ -166,8 +212,8 @@ describe('useScheduleReload', () => {
       objects: [makeProfile(1, '06:00:00', 20)],
       meta: {},
     })
-    const { loadProfiles, entriesFor } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor } = useProfiles()
+    await loadEntriesFor({})
     expect(entriesFor(CONTROL_URI, DAYTYPE_URI)).toHaveLength(1)
 
     let resolveSlice!: (value: { objects: ReturnType<typeof makeProfile>[]; meta: object }) => void
@@ -194,8 +240,8 @@ describe('useScheduleReload', () => {
       objects: [makeProfile(1, '06:00:00', 20)],
       meta: {},
     })
-    const { loadProfiles, entriesFor } = useProfiles()
-    await loadProfiles()
+    const { loadEntriesFor, entriesFor } = useProfiles()
+    await loadEntriesFor({})
     expect(entriesFor(CONTROL_URI, DAYTYPE_URI)).toHaveLength(1)
 
     mockedApi.listControl.mockResolvedValue({
@@ -220,6 +266,34 @@ describe('useScheduleReload', () => {
 
     resolveSlice({ objects: [], meta: {} })
     await pending
-    expect(mockedApi.listProfile).toHaveBeenLastCalledWith({ control: 1 })
+    expect(mockedApi.listProfile).toHaveBeenLastCalledWith(
+      { control: 1 },
+      { signal: expect.anything() },
+    )
+  })
+
+  it('aborts an in-flight slice when reloads are cancelled', async () => {
+    let signal!: AbortSignal
+    mockedApi.listProfile.mockImplementationOnce((_params: unknown, init?: RequestInit) => {
+      signal = init?.signal as AbortSignal
+      return new Promise((_resolve, reject) => {
+        // Same wrapped shape the generated client throws on abort.
+        signal.addEventListener('abort', () =>
+          reject(new FetchError(new DOMException('Aborted', 'AbortError'))),
+        )
+      })
+    })
+
+    const { reloadSensorView, cancelReloads, isReloading } = useScheduleReload()
+    const { lastError } = useProfiles()
+    const pending = reloadSensorView(1)
+    await vi.waitFor(() => expect(mockedApi.listProfile).toHaveBeenCalledTimes(1))
+    cancelReloads()
+    await pending
+
+    expect(signal.aborted).toBe(true)
+    expect(isReloading.value).toBe(false)
+    // A cancelled fetch must not surface as an error.
+    expect(lastError.value).toBeNull()
   })
 })

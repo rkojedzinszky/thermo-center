@@ -3,9 +3,12 @@ const RECONNECT_DELAY = 1000
 let ws: WebSocket | null = null
 let stopped = false
 let isConnected = false
+// True once the socket has opened at least once in this session, so a later
+// open can be reported as a reconnect.
+let hasConnected = false
 
 type WebSocketListener = {
-  onConnected?: () => void
+  onConnected?: (reconnected: boolean) => void
   onUpdate?: (sensorId: number) => void
 }
 
@@ -16,8 +19,8 @@ function getWsUrl(): string {
   return `${protocol}//${window.location.host}/ws/`
 }
 
-function notifyConnected() {
-  listener?.onConnected?.()
+function notifyConnected(reconnected: boolean) {
+  listener?.onConnected?.(reconnected)
 }
 
 function notifyUpdate(sensorId: number) {
@@ -31,8 +34,10 @@ function connect() {
 
   ws.onopen = () => {
     isConnected = true
-    // Notify subscriber of connection
-    notifyConnected()
+    // Notify subscriber of connection; only later opens are reconnects that
+    // may have missed updates while the socket was down.
+    notifyConnected(hasConnected)
+    hasConnected = true
   }
 
   ws.onmessage = (event: MessageEvent) => {
@@ -57,9 +62,10 @@ function connect() {
 
 export function subscribeToWebSocket(newListener: WebSocketListener): () => void {
   listener = newListener
-  // If already connected, notify immediately
+  // If already connected, notify immediately; from the subscriber's point of
+  // view this is a first connection, not a reconnect.
   if (isConnected) {
-    notifyConnected()
+    notifyConnected(false)
   }
   // Return unsubscribe function
   return () => {
@@ -75,6 +81,7 @@ export function startWebSocket() {
 export function stopWebSocket() {
   stopped = true
   isConnected = false
+  hasConnected = false
   ws?.close()
   ws = null
 }

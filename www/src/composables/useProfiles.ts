@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import api from '@/utils/api'
 import type { PatchProfileRequest, Profile } from '@/api'
 import { ResponseError } from '@/api'
+import { createRequestTracker, isAbortError } from '@/utils/latestRequest'
 import { formatStartValue, sortEntries } from '@/utils/profileSchedule'
 
 export type SaveStatus = 'saving' | 'error'
@@ -23,9 +24,9 @@ const flushTimers = new Map<number, ReturnType<typeof setTimeout>>()
 
 let tempIdCounter = -1
 
-// Increments on every list fetch; stale responses never overwrite fresher state
-// (e.g. rapid tab switches where an earlier request finishes last).
-let loadGeneration = 0
+// Explicitly cancels a superseded list fetch (rapid tab switches, leaving the
+// page) instead of letting its response land late.
+const listRequests = createRequestTracker()
 
 function nextTempId(): number {
   return tempIdCounter--
@@ -87,42 +88,16 @@ export interface ProfileSliceFilter {
 }
 
 export function useProfiles() {
-  async function loadProfiles() {
-    const generation = ++loadGeneration
-    try {
-      const result = await api.listProfile()
-      if (generation !== loadGeneration) return
-      const items: Profile[] = result.objects ?? []
-      const newMap = new Map<number, Profile>()
-      for (const profile of items) {
-        newMap.set(profile.id, profile)
-      }
-      profilesMap.value = newMap
-      statusMap.value = new Map()
-      pendingChanges.clear()
-      versions.clear()
-      for (const timer of flushTimers.values()) {
-        clearTimeout(timer)
-      }
-      flushTimers.clear()
-      lastError.value = null
-    } catch (error) {
-      if (generation !== loadGeneration) return
-      console.error('Failed to load profiles:', error)
-      lastError.value = 'Failed to load schedules.'
-    }
-  }
-
   /**
    * Load one filtered slice (e.g. a single sensor or day type) via the
    * `?control=` / `?daytype=` API filters, replacing local state.
-   * Nothing else is cached, so callers refetch on every selection change.
+   * Nothing else is cached, so callers refetch on every selection change;
+   * a superseded fetch is aborted, never applied.
    */
   async function loadEntriesFor(filter: ProfileSliceFilter) {
-    const generation = ++loadGeneration
+    const signal = listRequests.begin()
     try {
-      const result = await api.listProfile({ ...filter })
-      if (generation !== loadGeneration) return
+      const result = await api.listProfile({ ...filter }, { signal })
       const items: Profile[] = result.objects ?? []
       const newMap = new Map<number, Profile>()
       for (const profile of items) {
@@ -137,7 +112,9 @@ export function useProfiles() {
       }
       lastError.value = null
     } catch (error) {
-      if (generation !== loadGeneration) return
+      // Our own signal is authoritative: once aborted, the error shape
+      // (e.g. a wrapped FetchError) no longer matters.
+      if (signal.aborted || isAbortError(error)) return
       console.error('Failed to load profiles:', error)
       lastError.value = 'Failed to load schedules.'
     }
@@ -338,14 +315,19 @@ export function useProfiles() {
     await Promise.all(ids.map((id) => flushPatch(id)))
   }
 
+  /** Cancel any in-flight list fetch (e.g. when leaving the page). */
+  function cancelLoads() {
+    listRequests.cancel()
+  }
+
   return {
     allProfiles,
     lastError,
     saveTick,
     clearError,
     clearEntries,
-    loadProfiles,
     loadEntriesFor,
+    cancelLoads,
     entriesFor,
     statusFor,
     addEntry,
