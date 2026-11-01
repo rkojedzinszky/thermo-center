@@ -53,28 +53,3 @@ export function usePersistentString<T extends string>(
 
   return { state, set }
 }
-
-export interface PersistentIdApi {
-  selectedId: Ref<number | null>
-  select: (id: number) => void
-}
-
-/** Persisted numeric id (e.g. selected sensor/daytype), null when absent/invalid. */
-export function usePersistentId(key: string, initial?: number | null): PersistentIdApi {
-  function load(): number | null {
-    if (initial !== undefined) return initial
-    const raw = readStoredString(key)
-    if (!raw) return null
-    const parsed = Number(raw)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-
-  const selectedId = ref<number | null>(load())
-
-  function select(id: number) {
-    selectedId.value = id
-    writeStoredString(key, String(id))
-  }
-
-  return { selectedId, select }
-}

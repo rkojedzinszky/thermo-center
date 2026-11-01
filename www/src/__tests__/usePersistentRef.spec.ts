@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { usePersistentId, usePersistentString } from '../composables/usePersistentRef'
+import { usePersistentString } from '../composables/usePersistentRef'
 
 type Mode = 'a' | 'b'
 function isMode(value: string): value is Mode {
@@ -28,15 +28,5 @@ describe('usePersistentRef', () => {
     localStorage.setItem('k3', 'nope')
     const { state } = usePersistentString<Mode>('k3', 'a', isMode)
     expect(state.value).toBe('a')
-  })
-
-  it('stores numeric ids and rejects non-numeric input', () => {
-    const { selectedId, select } = usePersistentId('k4')
-    expect(selectedId.value).toBeNull()
-    select(7)
-    expect(localStorage.getItem('k4')).toBe('7')
-
-    localStorage.setItem('k5', 'oops')
-    expect(usePersistentId('k5').selectedId.value).toBeNull()
   })
 })

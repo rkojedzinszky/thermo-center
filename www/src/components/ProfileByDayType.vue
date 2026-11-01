@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ProfileModeHint from '@/components/ProfileModeHint.vue'
 import ProfileSensorRow from '@/components/ProfileSensorRow.vue'
 import ScheduleTabStrip from '@/components/ScheduleTabStrip.vue'
 import { useControls } from '@/composables/useControls'
 import { useDayTypes } from '@/composables/useDayTypes'
-import { usePersistentId } from '@/composables/usePersistentRef'
 import type { ProfileEditMode } from '@/composables/useProfileEditMode'
 import { useScheduleReload } from '@/composables/useScheduleReload'
 
@@ -18,8 +17,13 @@ const { orderedControls } = useControls()
 const { dayTypes } = useDayTypes()
 const { reloadDaytypeView } = useScheduleReload()
 
-const DAYTYPE_KEY = 'profile_daytype'
-const { selectedId, select } = usePersistentId(DAYTYPE_KEY)
+// Selection is intentionally not persisted: each mount starts at the first
+// day type and choices are remembered only while the component is mounted.
+const selectedId = ref<number | null>(null)
+
+function select(id: number) {
+  selectedId.value = id
+}
 
 const selectedDaytype = computed(
   () =>

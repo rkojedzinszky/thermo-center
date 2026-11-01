@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useControls } from '@/composables/useControls'
 import { useInstantProfiles } from '@/composables/useInstantProfiles'
-import { usePersistentString } from '@/composables/usePersistentRef'
 import { subscribeToWebSocket } from '@/services/websocket'
 import ControlCard from '@/components/ControlCard.vue'
 import DayTypeCalendar from '@/components/DayTypeCalendar.vue'
@@ -12,17 +11,12 @@ import ProfileScheduleEditor from '@/components/ProfileScheduleEditor.vue'
 
 type HeatingTab = 'cards' | 'schedules' | 'calendar'
 
-const TAB_KEY = 'heating_tab'
+// Tab state is intentionally not persisted: every visit opens on Cards.
+const activeTab = ref<HeatingTab>('cards')
 
-function isHeatingTab(value: string): value is HeatingTab {
-  return value === 'cards' || value === 'schedules' || value === 'calendar'
+function selectTab(tab: HeatingTab) {
+  activeTab.value = tab
 }
-
-const { state: activeTab, set: selectTab } = usePersistentString<HeatingTab>(
-  TAB_KEY,
-  'cards',
-  isHeatingTab,
-)
 
 const { orderedControls, loadControls, updateControl } = useControls()
 const { instantProfiles, loadInstantProfiles, toggleProfile } = useInstantProfiles()

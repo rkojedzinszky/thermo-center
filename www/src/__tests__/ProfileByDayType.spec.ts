@@ -32,15 +32,12 @@ vi.mock('../composables/useScheduleReload', () => ({
     reloadInitialView: vi.fn(),
     reloadSensorView: vi.fn(),
     reloadDaytypeView: mockReloadDaytypeView,
-    resolveSensorId: vi.fn(),
-    resolveDaytypeId: vi.fn(),
     isReloading: ref(false),
   }),
 }))
 
 describe('ProfileByDayType', () => {
   beforeEach(() => {
-    localStorage.clear()
     vi.clearAllMocks()
     mockControls.value = [makeControl(1, 'Living Room')]
     mockDayTypes.value = [makeDayType(1, 'workday'), makeDayType(2, 'Sunday')]

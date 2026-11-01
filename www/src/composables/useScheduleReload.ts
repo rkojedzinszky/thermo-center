@@ -2,29 +2,13 @@ import { computed, ref } from 'vue'
 import { useControls } from '@/composables/useControls'
 import { useDayTypes } from '@/composables/useDayTypes'
 import { useProfiles } from '@/composables/useProfiles'
-import { readStoredString, writeStoredString } from '@/composables/usePersistentRef'
 
 const pendingReloads = ref(0)
 
+export type ProfileGroupAxis = 'sensor' | 'daytype'
+
 /** True while a schedule reload is in flight. */
 const isReloading = computed(() => pendingReloads.value > 0)
-
-// Storage keys mirror the persisted selection in useProfileAxis,
-// ProfileBySensor and ProfileByDayType.
-const AXIS_KEY = 'profile_group_axis'
-const SENSOR_KEY = 'profile_sensor'
-const DAYTYPE_KEY = 'profile_daytype'
-
-function readStoredId(key: string): number | null {
-  const raw = readStoredString(key)
-  if (!raw) return null
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function readStoredAxis(): 'sensor' | 'daytype' {
-  return readStoredString(AXIS_KEY) === 'daytype' ? 'daytype' : 'sensor'
-}
 
 /**
  * Schedule data is always refetched, never served from a long-lived cache.
@@ -32,6 +16,9 @@ function readStoredAxis(): 'sensor' | 'daytype' {
  * activated; every sensor/day change then fetches only its filtered
  * `?control=` / `?daytype=` profile slice. All reloads flush pending edits
  * first.
+ *
+ * Selection and grouping are intentionally not persisted: the view opens on
+ * the first sensor, and each grouping starts at its first item.
  */
 export function useScheduleReload() {
   async function withReload(work: () => Promise<void>): Promise<void> {
@@ -43,39 +30,23 @@ export function useScheduleReload() {
     }
   }
 
-  /** Resolve the stored sensor against loaded controls, falling back to first. */
-  function resolveSensorId(): number | null {
-    const { orderedControls } = useControls()
-    if (orderedControls.value.length === 0) return null
-    const stored = readStoredId(SENSOR_KEY)
-    if (stored != null && orderedControls.value.some((control) => control.id === stored)) {
-      return stored
-    }
-    const first = orderedControls.value[0]
-    if (!first) return null
-    writeStoredString(SENSOR_KEY, String(first.id))
-    return first.id
+  /** First loaded sensor, used as the default selection. */
+  function firstSensorId(): number | null {
+    return useControls().orderedControls.value[0]?.id ?? null
   }
 
-  /** Resolve the stored day type against loaded day types, falling back to first. */
-  function resolveDaytypeId(): number | null {
-    const { dayTypes } = useDayTypes()
-    if (dayTypes.value.length === 0) return null
-    const stored = readStoredId(DAYTYPE_KEY)
-    if (stored != null && dayTypes.value.some((dayType) => dayType.id === stored)) {
-      return stored
-    }
-    const first = dayTypes.value[0]
-    if (!first) return null
-    writeStoredString(DAYTYPE_KEY, String(first.id))
-    return first.id
+  /** First loaded day type, used as the default selection. */
+  function firstDaytypeId(): number | null {
+    return useDayTypes().dayTypes.value[0]?.id ?? null
   }
 
   /**
    * Initial load for the Schedules view: base lists in parallel, then the
-   * filtered profile slice for the persisted axis/selection.
+   * first item's filtered profile slice for the currently active grouping.
    */
-  async function reloadInitialView(): Promise<void> {
+  async function reloadInitialView(
+    getAxis: () => ProfileGroupAxis = () => 'sensor',
+  ): Promise<void> {
     await withReload(async () => {
       const { flushAll, clearEntries, loadEntriesFor } = useProfiles()
       const { loadControls } = useControls()
@@ -87,11 +58,14 @@ export function useScheduleReload() {
       clearEntries()
       await Promise.all([loadDayTypes(), loadControls()])
 
-      if (readStoredAxis() === 'daytype') {
-        const id = resolveDaytypeId()
+      // Read the grouping after loading: the user may have toggled it while
+      // the base lists were in flight.
+      const axis = getAxis()
+      if (axis === 'daytype') {
+        const id = firstDaytypeId()
         if (id != null) await loadEntriesFor({ daytype: id })
       } else {
-        const id = resolveSensorId()
+        const id = firstSensorId()
         if (id != null) await loadEntriesFor({ control: id })
       }
     })
@@ -122,7 +96,7 @@ export function useScheduleReload() {
     reloadInitialView,
     reloadSensorView,
     reloadDaytypeView,
-    resolveSensorId,
-    resolveDaytypeId,
+    firstSensorId,
+    firstDaytypeId,
   }
 }

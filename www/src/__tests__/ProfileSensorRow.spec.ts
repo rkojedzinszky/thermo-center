@@ -25,8 +25,6 @@ vi.mock('../composables/useScheduleReload', () => ({
     reloadInitialView: vi.fn(),
     reloadSensorView: vi.fn(),
     reloadDaytypeView: vi.fn(),
-    resolveSensorId: vi.fn(),
-    resolveDaytypeId: vi.fn(),
   }),
 }))
 
@@ -42,7 +40,6 @@ vi.mock('../composables/useProfiles', () => ({
     removeEntry: mockRemoveEntry,
     lastError: ref(null),
     clearError: vi.fn(),
-    loadProfiles: vi.fn(),
     loadEntriesFor: vi.fn(),
   }),
 }))

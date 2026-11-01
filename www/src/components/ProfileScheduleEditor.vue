@@ -1,39 +1,44 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ProfileByDayType from '@/components/ProfileByDayType.vue'
 import ProfileBySensor from '@/components/ProfileBySensor.vue'
 import { useDayTypes } from '@/composables/useDayTypes'
-import { useProfileAxis } from '@/composables/useProfileAxis'
 import { useProfileEditMode } from '@/composables/useProfileEditMode'
 import { useProfiles } from '@/composables/useProfiles'
-import { useScheduleReload } from '@/composables/useScheduleReload'
+import { useScheduleReload, type ProfileGroupAxis } from '@/composables/useScheduleReload'
 
 const { dayTypes } = useDayTypes()
 const { lastError, clearError, flushAll } = useProfiles()
-const { axis, setAxis } = useProfileAxis()
+// Grouping is intentionally not persisted: each visit opens by sensor.
+const axis = ref<ProfileGroupAxis>('sensor')
+
+function setAxis(next: ProfileGroupAxis) {
+  axis.value = next
+}
+
 const { mode, setMode } = useProfileEditMode()
 const {
   isReloading,
   reloadInitialView,
   reloadSensorView,
   reloadDaytypeView,
-  resolveSensorId,
-  resolveDaytypeId,
+  firstSensorId,
+  firstDaytypeId,
 } = useScheduleReload()
 
 onMounted(() => {
-  void reloadInitialView()
+  void reloadInitialView(() => axis.value)
 })
 
 // Grouping toggle only needs the other axis's filtered slice: base lists
-// were already loaded on activation.
+// were already loaded on activation. Each grouping starts at its first item.
 watch(axis, (next) => {
   if (next === 'daytype') {
-    const id = resolveDaytypeId()
+    const id = firstDaytypeId()
     if (id != null) void reloadDaytypeView(id)
   } else {
-    const id = resolveSensorId()
+    const id = firstSensorId()
     if (id != null) void reloadSensorView(id)
   }
 })

@@ -25,7 +25,6 @@ vi.mock('../composables/useProfiles', () => ({
     removeEntry: vi.fn(),
     lastError: ref(null),
     clearError: vi.fn(),
-    loadProfiles: vi.fn(),
     loadEntriesFor: vi.fn(),
   }),
 }))
@@ -51,15 +50,12 @@ vi.mock('../composables/useScheduleReload', () => ({
     reloadInitialView: vi.fn(),
     reloadSensorView: mockReloadSensorView,
     reloadDaytypeView: vi.fn(),
-    resolveSensorId: vi.fn(),
-    resolveDaytypeId: vi.fn(),
     isReloading: ref(false),
   }),
 }))
 
 describe('ProfileBySensor', () => {
   beforeEach(() => {
-    localStorage.clear()
     vi.clearAllMocks()
     mockSaveTick.value = 0
     mockControls.value = [makeControl(1, 'Living Room'), makeControl(2, 'Bedroom')]

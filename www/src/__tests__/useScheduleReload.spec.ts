@@ -26,14 +26,13 @@ const mockedApi = api as unknown as {
 describe('useScheduleReload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.clear()
     mockedApi.listProfile.mockResolvedValue({ objects: [], meta: {} })
     mockedApi.listControl.mockResolvedValue({ objects: [], meta: {} })
     mockedApi.listDayType.mockResolvedValue({ objects: [], meta: {} })
     mockedApi.patchProfile.mockResolvedValue(makeProfile(1, '06:00:00', 23))
   })
 
-  it('loads base lists then the filtered slice for the persisted sensor', async () => {
+  it('loads base lists then the first sensor slice', async () => {
     mockedApi.listControl.mockResolvedValue({
       objects: [makeControl(1, 'Living Room'), makeControl(2, 'Bedroom')],
       meta: {},
@@ -42,19 +41,18 @@ describe('useScheduleReload', () => {
       objects: [makeDayType(1, 'workday')],
       meta: {},
     })
-    localStorage.setItem('profile_sensor', '2')
 
     const { reloadInitialView } = useScheduleReload()
     await reloadInitialView()
 
     expect(mockedApi.listControl).toHaveBeenCalledTimes(1)
     expect(mockedApi.listDayType).toHaveBeenCalledTimes(1)
-    // No unfiltered profile fetch: only the selected sensor's slice.
+    // No unfiltered profile fetch: only the default (first) sensor's slice.
     expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 2 })
+    expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 1 })
   })
 
-  it('loads the daytype slice when the persisted axis is daytype', async () => {
+  it('loads the day-type slice when the grouping switched during loading', async () => {
     mockedApi.listControl.mockResolvedValue({
       objects: [makeControl(1, 'Living Room')],
       meta: {},
@@ -63,32 +61,35 @@ describe('useScheduleReload', () => {
       objects: [makeDayType(1, 'workday'), makeDayType(2, 'Sunday')],
       meta: {},
     })
+
+    const { reloadInitialView } = useScheduleReload()
+    await reloadInitialView(() => 'daytype')
+
+    expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
+    expect(mockedApi.listProfile).toHaveBeenCalledWith({ daytype: 1 })
+  })
+
+  it('ignores previously persisted selection state', async () => {
+    mockedApi.listControl.mockResolvedValue({
+      objects: [makeControl(1, 'Living Room'), makeControl(2, 'Bedroom')],
+      meta: {},
+    })
+    mockedApi.listDayType.mockResolvedValue({
+      objects: [makeDayType(1, 'workday'), makeDayType(2, 'Sunday')],
+      meta: {},
+    })
+    // Keys from older versions must have no effect and must not be rewritten.
     localStorage.setItem('profile_group_axis', 'daytype')
+    localStorage.setItem('profile_sensor', '2')
     localStorage.setItem('profile_daytype', '2')
 
     const { reloadInitialView } = useScheduleReload()
     await reloadInitialView()
 
-    expect(mockedApi.listProfile).toHaveBeenCalledTimes(1)
-    expect(mockedApi.listProfile).toHaveBeenCalledWith({ daytype: 2 })
-  })
-
-  it('falls back to the first sensor when the stored selection is stale', async () => {
-    mockedApi.listControl.mockResolvedValue({
-      objects: [makeControl(1, 'Living Room')],
-      meta: {},
-    })
-    mockedApi.listDayType.mockResolvedValue({
-      objects: [makeDayType(1, 'workday')],
-      meta: {},
-    })
-    localStorage.setItem('profile_sensor', '99')
-
-    const { reloadInitialView } = useScheduleReload()
-    await reloadInitialView()
-
     expect(mockedApi.listProfile).toHaveBeenCalledWith({ control: 1 })
-    expect(localStorage.getItem('profile_sensor')).toBe('1')
+    expect(localStorage.getItem('profile_group_axis')).toBe('daytype')
+    expect(localStorage.getItem('profile_sensor')).toBe('2')
+    expect(localStorage.getItem('profile_daytype')).toBe('2')
   })
 
   it('skips the profile fetch when there is nothing to select', async () => {

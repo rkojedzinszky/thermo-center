@@ -1,19 +1,15 @@
-import { usePersistentString } from '@/composables/usePersistentRef'
+import { ref } from 'vue'
 
 export type ProfileEditMode = 'temperature' | 'structure'
 
-const MODE_KEY = 'profile_edit_mode'
-
-function isMode(value: string): value is ProfileEditMode {
-  return value === 'temperature' || value === 'structure'
-}
-
-const { state: mode, set: setMode } = usePersistentString<ProfileEditMode>(
-  MODE_KEY,
-  'temperature',
-  isMode,
-)
+// Edit mode is intentionally not persisted in the browser: a fresh session
+// starts in temperature mode.
+const mode = ref<ProfileEditMode>('temperature')
 
 export function useProfileEditMode() {
+  function setMode(next: ProfileEditMode) {
+    mode.value = next
+  }
+
   return { mode, setMode }
 }
