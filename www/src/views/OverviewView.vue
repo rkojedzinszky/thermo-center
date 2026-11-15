@@ -3,13 +3,21 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import type { THSensor } from '@/api'
 import { useSensors } from '@/composables/useSensors'
 import { useOverviewViewMode } from '@/composables/useOverviewViewMode'
+import { useSensorAddDialog } from '@/composables/useSensorAddDialog'
 import { subscribeToWebSocket } from '@/services/websocket'
 import SensorCard from '@/components/SensorCard.vue'
+import SensorEditDialog from '@/components/SensorEditDialog.vue'
 import SensorTable from '@/components/SensorTable.vue'
 
 const { orderedSensors, loadSensors, updateSensor, updateSensorDirect, removeSensor, reorder } =
   useSensors()
 const { viewMode, reorderMode } = useOverviewViewMode()
+const { isOpen: addDialogOpen, close: closeAddDialog } = useSensorAddDialog()
+
+// Handle sensor creation (fetch the newly created sensor and add it locally)
+function onSensorCreated(sensorId: number) {
+  updateSensor(sensorId)
+}
 
 // Card drag-and-drop state
 const dragFromIndex = ref<number | null>(null)
@@ -102,6 +110,14 @@ onUnmounted(() => {
         />
       </div>
     </main>
+
+    <SensorEditDialog
+      mode="create"
+      :sensor="null"
+      :open="addDialogOpen"
+      @close="closeAddDialog"
+      @created="onSensorCreated"
+    />
   </div>
 </template>
 

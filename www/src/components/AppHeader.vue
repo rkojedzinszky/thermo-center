@@ -11,6 +11,7 @@ interface Props {
   currentTheme?: 'light' | 'system' | 'dark'
   viewMode?: 'cards' | 'simple-table' | 'full-table'
   reorderMode?: boolean
+  isAdmin?: boolean
 }
 
 interface Emits {
@@ -18,6 +19,7 @@ interface Emits {
   themeChange: [theme: 'light' | 'system' | 'dark']
   viewModeChange: [mode: 'cards' | 'simple-table' | 'full-table']
   toggleReorder: []
+  addSensor: []
 }
 
 withDefaults(defineProps<Props>(), {
@@ -25,6 +27,7 @@ withDefaults(defineProps<Props>(), {
   username: '',
   currentTheme: 'system',
   viewMode: 'cards' as const,
+  isAdmin: false,
 })
 
 const emit = defineEmits<Emits>()
@@ -102,8 +105,10 @@ function handleViewModeChange(mode: 'cards' | 'simple-table' | 'full-table') {
         :current="currentPage"
         :current-theme="currentTheme"
         :reorder-mode="reorderMode"
+        :is-admin="isAdmin"
         @themeChange="handleThemeChange"
         @toggleReorder="$emit('toggleReorder')"
+        @addSensor="$emit('addSensor')"
         @logout="$emit('logout')"
       />
     </div>

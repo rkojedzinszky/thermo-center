@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue'
-import type { ConfigureSensorTask } from '@/api'
+import type { ConfigureSensorTask, ConfigureSensorTaskW } from '@/api'
 import api from '@/utils/api'
 
 export function useConfigureSensorTask() {
@@ -10,14 +10,14 @@ export function useConfigureSensorTask() {
 
   const isFinished = computed(() => task.value?.finished != null)
 
-  async function createAndPollTask(sensorId: number): Promise<void> {
+  async function startTask(payload: ConfigureSensorTaskW): Promise<void> {
     isLoading.value = true
     error.value = null
 
     try {
       // Create the task
       task.value = await api.createConfigureSensorTask({
-        configureSensorTaskW: { sensorId },
+        configureSensorTaskW: payload,
       })
 
       // Start polling every second
@@ -28,6 +28,17 @@ export function useConfigureSensorTask() {
     } finally {
       isLoading.value = false
     }
+  }
+
+  async function createAndPollTask(sensorId: number): Promise<void> {
+    await startTask({ sensorId })
+  }
+
+  async function createAndPollTaskByName(name: string): Promise<void> {
+    // The backend creates a new Sensor when only sensor_name is supplied.
+    // The generated type marks sensor_id as required, although this endpoint
+    // intentionally accepts a name-only request for sensor creation.
+    await startTask({ sensorName: name } as ConfigureSensorTaskW)
   }
 
   function startPolling(): void {
@@ -70,6 +81,7 @@ export function useConfigureSensorTask() {
     error,
     isFinished,
     createAndPollTask,
+    createAndPollTaskByName,
     stopPolling,
     reset,
   }

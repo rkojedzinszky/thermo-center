@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import Navigation from '@/components/Navigation.vue'
+import navigationSource from '@/components/Navigation.vue?raw'
 import { createRouter, createMemoryHistory } from 'vue-router'
+
+const navigationStyles = navigationSource.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
 
 describe('Navigation Dropdown Visibility', () => {
   let wrapper: ReturnType<typeof mount>
@@ -140,5 +143,180 @@ describe('Navigation Dropdown Visibility', () => {
 
     const dropdownStillOpen = document.body.querySelector('.menu-dropdown')
     expect(dropdownStillOpen).not.toBeNull()
+  })
+})
+
+describe('Navigation add sensor action', () => {
+  function mountNavigation(isAdmin: boolean) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/overview', name: 'overview', component: { template: '<div>Overview</div>' } },
+        { path: '/heating', name: 'heating', component: { template: '<div>Heating</div>' } },
+      ],
+    })
+
+    return mount(Navigation, {
+      props: { current: 'overview', isAdmin },
+      global: {
+        plugins: [router],
+      },
+    })
+  }
+
+  function findAddSensorEntry(): HTMLElement | undefined {
+    return Array.from(
+      document.body.querySelectorAll<HTMLElement>('.menu-dropdown .menu-link'),
+    ).find((entry) => entry.textContent?.includes('Add sensor'))
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('shows Add sensor for admins and emits addSensor when clicked', async () => {
+    const wrapper = mountNavigation(true)
+
+    await wrapper.find('.menu-button').trigger('click')
+    await nextTick()
+
+    const addSensorEntry = findAddSensorEntry()
+    expect(addSensorEntry).toBeDefined()
+
+    addSensorEntry?.click()
+    await nextTick()
+
+    expect(wrapper.emitted('addSensor')).toHaveLength(1)
+    expect(document.body.querySelector('.menu-dropdown')).toBeNull()
+
+    wrapper.unmount()
+  })
+
+  it('hides Add sensor from non-admins', async () => {
+    const wrapper = mountNavigation(false)
+
+    await wrapper.find('.menu-button').trigger('click')
+    await nextTick()
+
+    expect(findAddSensorEntry()).toBeUndefined()
+
+    wrapper.unmount()
+  })
+})
+
+describe('Navigation menu alignment', () => {
+  let wrapper: ReturnType<typeof mount>
+  let styleElement: HTMLStyleElement
+
+  function menuEntries(): HTMLElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('.menu-dropdown > .menu-link'))
+  }
+
+  function findEntry(title: string): HTMLElement {
+    const entry = menuEntries().find((item) => item.textContent?.includes(title))
+    expect(entry).toBeDefined()
+    return entry as HTMLElement
+  }
+
+  beforeEach(async () => {
+    document.body.innerHTML = ''
+    document.head.querySelectorAll('style[data-navigation-test]').forEach((element) => {
+      element.remove()
+    })
+
+    // Vitest does not inject SFC styles into jsdom by default. Add the
+    // component's stylesheet so layout-relevant computed styles are testable.
+    styleElement = document.createElement('style')
+    styleElement.dataset.navigationTest = 'true'
+    styleElement.textContent = navigationStyles
+    document.head.appendChild(styleElement)
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/overview', name: 'overview', component: { template: '<div>Overview</div>' } },
+        { path: '/heating', name: 'heating', component: { template: '<div>Heating</div>' } },
+      ],
+    })
+
+    wrapper = mount(Navigation, {
+      props: { current: 'overview', isAdmin: true },
+      global: {
+        plugins: [router],
+      },
+    })
+
+    await wrapper.find('.menu-button').trigger('click')
+    await nextTick()
+  })
+
+  afterEach(() => {
+    wrapper.unmount()
+    styleElement.remove()
+  })
+
+  it('places every entry title in the shared label column', () => {
+    const entries = menuEntries()
+    const titles = entries.map((entry) => entry.querySelector('.menu-label')?.textContent?.trim())
+
+    expect(titles).toEqual([
+      'Sensors Overview',
+      'Heating Control',
+      'Reorder',
+      'Add sensor',
+      'Theme',
+      'Logout',
+    ])
+
+    for (const entry of entries) {
+      const icon = entry.querySelector('.menu-icon')
+      const label = entry.querySelector('.menu-label')
+
+      expect(icon).not.toBeNull()
+      expect(label).not.toBeNull()
+      expect(icon?.nextElementSibling).toBe(label)
+    }
+  })
+
+  it('uses the same fixed-size icon slot for every entry icon', () => {
+    const icons = menuEntries().map((entry) => entry.querySelector<HTMLElement>('.menu-icon'))
+    expect(icons.every((icon) => icon !== null)).toBe(true)
+
+    const slotStyles = icons.map((icon) => {
+      const style = window.getComputedStyle(icon as HTMLElement)
+      return {
+        width: style.width,
+        minWidth: style.minWidth,
+        height: style.height,
+        display: style.display,
+        justifyContent: style.justifyContent,
+      }
+    })
+
+    expect(new Set(slotStyles.map((style) => JSON.stringify(style))).size).toBe(1)
+    expect(slotStyles[0]).toEqual({
+      width: '1.25rem',
+      minWidth: '1.25rem',
+      height: '1.25rem',
+      display: 'inline-flex',
+      justifyContent: 'center',
+    })
+  })
+
+  it('uses a smaller, lighter icon for Add sensor', () => {
+    const addEntry = findEntry('Add sensor')
+    const icon = addEntry.querySelector<HTMLElement>('.menu-icon')
+    expect(icon).not.toBeNull()
+    expect(icon?.classList.contains('menu-icon-add')).toBe(true)
+
+    const svg = icon?.querySelector('svg')
+    expect(svg).not.toBeNull()
+    expect(svg?.getAttribute('stroke-width')).toBe('1.25')
+
+    const iconStyle = window.getComputedStyle(icon as HTMLElement)
+    const svgStyle = window.getComputedStyle(svg as SVGElement)
+    expect(iconStyle.opacity).toBe('0.7')
+    expect(svgStyle.width).toBe('0.8rem')
+    expect(svgStyle.height).toBe('0.8rem')
   })
 })

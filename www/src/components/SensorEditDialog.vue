@@ -7,12 +7,14 @@ import { useConfigureSensorTask } from '@/composables/useConfigureSensorTask'
 const props = defineProps<{
   sensor: THSensor | null
   open: boolean
+  mode?: 'edit' | 'create'
 }>()
 
 const emit = defineEmits<{
   close: []
   updated: [sensor: THSensor]
   deleted: []
+  created: [sensorId: number]
 }>()
 
 const sensorName = ref('')
@@ -27,11 +29,17 @@ const {
   isFinished,
   error: configError,
   createAndPollTask,
+  createAndPollTaskByName,
   reset: resetTask,
 } = useConfigureSensorTask()
 
-const isConfiguring = computed(() => task.value !== null)
+const isCreate = computed(() => props.mode === 'create')
 const showTaskStatus = computed(() => task.value !== null)
+const displaySensorId = computed(() => props.sensor?.id ?? task.value?.sensorId ?? null)
+const displaySensorName = computed(
+  () => props.sensor?.name ?? task.value?.sensorName ?? sensorName.value.trim(),
+)
+const activeSensorId = computed(() => props.sensor?.id ?? task.value?.sensorId ?? null)
 
 watch(
   () => props.sensor,
@@ -47,11 +55,21 @@ watch(
 watch(
   () => props.open,
   (isOpen) => {
-    if (!isOpen) {
+    if (isOpen) {
+      if (isCreate.value) {
+        sensorName.value = ''
+        apiError.value = null
+      }
+    } else {
       resetTask()
       deleteConfirmation.value = false
+      apiError.value = null
+      if (isCreate.value) {
+        sensorName.value = ''
+      }
     }
   },
+  { immediate: true },
 )
 
 // Auto-close dialog 5 seconds after configuration finishes (unless there's an error)
@@ -86,14 +104,31 @@ async function handleSave(): Promise<void> {
   }
 }
 
+async function handleAdd(): Promise<void> {
+  const name = sensorName.value.trim()
+  if (!name) {
+    apiError.value = 'Sensor name is required'
+    return
+  }
+
+  apiError.value = null
+  await createAndPollTaskByName(name)
+
+  if (task.value) {
+    emit('created', task.value.sensorId)
+  } else if (configError.value) {
+    apiError.value = configError.value
+  }
+}
+
 async function handleConfigure(): Promise<void> {
   if (!props.sensor) return
   await createAndPollTask(props.sensor.id)
 }
 
 async function handleRetry(): Promise<void> {
-  if (!props.sensor) return
-  await createAndPollTask(props.sensor.id)
+  if (activeSensorId.value == null) return
+  await createAndPollTask(activeSensorId.value)
 }
 
 async function handleDelete(): Promise<void> {
@@ -133,6 +168,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeyDown)
+  resetTask()
 })
 
 watch(
@@ -150,11 +186,13 @@ watch(
 <template>
   <div v-if="open" class="dialog-overlay" @click="handleCancel">
     <div class="dialog-container" @click.stop>
-      <!-- Main Edit Panel -->
+      <!-- Create / Edit Panel -->
       <div v-if="!showTaskStatus" class="dialog-content">
-        <h2 class="dialog-title">Edit Sensor</h2>
+        <h2 class="dialog-title">{{ isCreate ? 'Add Sensor' : 'Edit Sensor' }}</h2>
 
-        <div v-if="apiError" class="error-message">{{ apiError }}</div>
+        <div v-if="apiError || (isCreate && configError)" class="error-message">
+          {{ apiError || configError }}
+        </div>
 
         <div class="form-group">
           <label for="sensor-name" class="form-label">Name</label>
@@ -164,52 +202,76 @@ watch(
             type="text"
             class="form-input"
             placeholder="Sensor name"
+            maxlength="100"
           />
+          <p v-if="isCreate" class="form-hint">
+            A free sensor ID is assigned automatically and configuration starts right after adding.
+          </p>
         </div>
 
         <div class="dialog-buttons">
-          <button
-            v-if="!deleteConfirmation"
-            class="btn btn-configure"
-            :disabled="isConfiguringLoading || isSaving || isDeleting"
-            @click="handleConfigure"
-          >
-            Configure
-          </button>
-          <button
-            v-if="!deleteConfirmation"
-            class="btn btn-save"
-            :disabled="isConfiguringLoading || isSaving || isDeleting"
-            @click="handleSave"
-          >
-            {{ isSaving ? 'Saving...' : 'Save' }}
-          </button>
-
-          <div v-if="!deleteConfirmation" style="flex: 1" />
-
-          <button
-            v-if="!deleteConfirmation"
-            class="btn btn-delete"
-            :disabled="isConfiguringLoading || isSaving || isDeleting"
-            @click="deleteConfirmation = true"
-          >
-            Delete
-          </button>
-
-          <div v-if="deleteConfirmation" class="delete-confirmation">
-            <button class="btn btn-delete-confirm" :disabled="isDeleting" @click="handleDelete">
-              {{ isDeleting ? 'Deleting...' : 'Confirm delete' }}
-            </button>
+          <template v-if="isCreate">
             <button
-              class="btn btn-delete-cancel"
-              :disabled="isDeleting"
-              @click="deleteConfirmation = false"
+              class="btn btn-save"
+              :disabled="isConfiguringLoading || sensorName.trim() === ''"
+              @click="handleAdd"
             >
+              {{ isConfiguringLoading ? 'Adding...' : 'Add' }}
+            </button>
+
+            <div style="flex: 1" />
+
+            <button class="btn btn-cancel" :disabled="isConfiguringLoading" @click="handleCancel">
               Cancel
             </button>
-          </div>
+          </template>
 
-          <button v-if="!deleteConfirmation" class="btn btn-cancel" @click="handleCancel">Cancel</button>
+          <template v-else>
+            <button
+              v-if="!deleteConfirmation"
+              class="btn btn-configure"
+              :disabled="isConfiguringLoading || isSaving || isDeleting"
+              @click="handleConfigure"
+            >
+              Configure
+            </button>
+            <button
+              v-if="!deleteConfirmation"
+              class="btn btn-save"
+              :disabled="isConfiguringLoading || isSaving || isDeleting"
+              @click="handleSave"
+            >
+              {{ isSaving ? 'Saving...' : 'Save' }}
+            </button>
+
+            <div v-if="!deleteConfirmation" style="flex: 1" />
+
+            <button
+              v-if="!deleteConfirmation"
+              class="btn btn-delete"
+              :disabled="isConfiguringLoading || isSaving || isDeleting"
+              @click="deleteConfirmation = true"
+            >
+              Delete
+            </button>
+
+            <div v-if="deleteConfirmation" class="delete-confirmation">
+              <button class="btn btn-delete-confirm" :disabled="isDeleting" @click="handleDelete">
+                {{ isDeleting ? 'Deleting...' : 'Confirm delete' }}
+              </button>
+              <button
+                class="btn btn-delete-cancel"
+                :disabled="isDeleting"
+                @click="deleteConfirmation = false"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <button v-if="!deleteConfirmation" class="btn btn-cancel" @click="handleCancel">
+              Cancel
+            </button>
+          </template>
         </div>
       </div>
 
@@ -223,12 +285,12 @@ watch(
           <div class="status-group">
             <div class="status-item">
               <span class="status-label">ID:</span>
-              <span class="status-value">{{ props.sensor?.id }}</span>
+              <span class="status-value">{{ displaySensorId ?? '—' }}</span>
             </div>
 
             <div class="status-item">
               <span class="status-label">Name:</span>
-              <span class="status-value">{{ props.sensor?.name }}</span>
+              <span class="status-value">{{ displaySensorName || '—' }}</span>
             </div>
 
             <div class="status-item">
@@ -368,6 +430,12 @@ watch(
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
 }
 
 .task-status {

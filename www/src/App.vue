@@ -5,14 +5,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { useTheme } from '@/composables/useTheme'
 import { useAuth } from '@/composables/useAuth'
 import { useOverviewViewMode } from '@/composables/useOverviewViewMode'
+import { useSensorAddDialog } from '@/composables/useSensorAddDialog'
 import { useWebSocketSync } from '@/composables/useWebSocketSync'
 import { PWA_UPDATE_EVENT, applyPwaUpdate } from '@/pwa'
 import AppHeader from '@/components/AppHeader.vue'
 
 // Initialises theme and keeps html[data-theme] in sync
 const { pref, setTheme } = useTheme()
-const { session, logout: authLogout } = useAuth()
+const { session, logout: authLogout, isAdmin } = useAuth()
 const { viewMode, setViewMode, reorderMode, toggleReorderMode } = useOverviewViewMode()
+const { open: openAddDialog } = useSensorAddDialog()
 const route = useRoute()
 const router = useRouter()
 // Manage websocket lifecycle based on auth state
@@ -55,6 +57,13 @@ async function logout() {
   router.push('/login')
 }
 
+async function addSensor() {
+  if (currentPage.value !== 'overview') {
+    await router.push('/overview')
+  }
+  openAddDialog()
+}
+
 onMounted(() => {
   window.addEventListener(PWA_UPDATE_EVENT, onPwaUpdateAvailable)
 })
@@ -77,10 +86,12 @@ onUnmounted(() => {
       :current-theme="pref"
       :view-mode="viewMode"
       :reorder-mode="reorderMode"
+      :is-admin="isAdmin"
       @logout="logout"
       @theme-change="setTheme"
       @view-mode-change="setViewMode"
       @toggle-reorder="toggleReorderMode"
+      @add-sensor="addSensor"
     />
 
     <RouterView />

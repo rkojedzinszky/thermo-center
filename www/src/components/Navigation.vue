@@ -9,12 +9,14 @@ defineProps<{
   current?: 'overview' | 'heating'
   currentTheme?: 'light' | 'system' | 'dark'
   reorderMode?: boolean
+  isAdmin?: boolean
 }>()
 
 const emit = defineEmits<{
   logout: []
   themeChange: [theme: 'light' | 'system' | 'dark']
   toggleReorder: []
+  addSensor: []
 }>()
 
 const isOpen = ref(false)
@@ -44,6 +46,11 @@ function logout() {
 
 function onToggleReorder() {
   emit('toggleReorder')
+  closeMenu()
+}
+
+function onAddSensor() {
+  emit('addSensor')
   closeMenu()
 }
 
@@ -111,8 +118,8 @@ if (typeof window !== 'undefined') {
           :class="{ active: current === 'overview' }"
           @click="closeMenu"
         >
-          <span class="menu-icon">🌡️</span>
-          <span>Sensors Overview</span>
+          <span class="menu-icon" aria-hidden="true">🌡️</span>
+          <span class="menu-label">Sensors Overview</span>
         </router-link>
         <router-link
           to="/heating"
@@ -120,8 +127,8 @@ if (typeof window !== 'undefined') {
           :class="{ active: current === 'heating' }"
           @click="closeMenu"
         >
-          <span class="menu-icon">🔥</span>
-          <span>Heating Control</span>
+          <span class="menu-icon" aria-hidden="true">🔥</span>
+          <span class="menu-label">Heating Control</span>
         </router-link>
 
         <div class="menu-divider"></div>
@@ -133,14 +140,23 @@ if (typeof window !== 'undefined') {
           type="button"
           @click="onToggleReorder"
         >
-          <span class="menu-icon">⇅</span>
-          <span>Reorder</span>
+          <span class="menu-icon" aria-hidden="true">⇅</span>
+          <span class="menu-label">Reorder</span>
           <span v-if="reorderMode" class="menu-check">✓</span>
         </button>
 
+        <button v-if="isAdmin" class="menu-link" type="button" @click="onAddSensor">
+          <span class="menu-icon menu-icon-add" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25">
+              <path d="M12 6v12M6 12h12" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="menu-label">Add sensor</span>
+        </button>
+
         <button class="menu-link submenu-trigger" type="button" @click.stop="toggleThemeSubmenu">
-          <span class="menu-icon">🎨</span>
-          <span>Theme</span>
+          <span class="menu-icon" aria-hidden="true">🎨</span>
+          <span class="menu-label">Theme</span>
           <span class="submenu-arrow">{{ isThemeOpen ? '▲' : '▼' }}</span>
         </button>
 
@@ -172,8 +188,8 @@ if (typeof window !== 'undefined') {
         </div>
 
         <button class="menu-link" type="button" @click="logout">
-          <span class="menu-icon">↪</span>
-          <span>Logout</span>
+          <span class="menu-icon" aria-hidden="true">↪</span>
+          <span class="menu-label">Logout</span>
         </button>
       </div>
     </Teleport>
@@ -249,8 +265,31 @@ if (typeof window !== 'undefined') {
 }
 
 .menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
   font-size: 1.1rem;
   line-height: 1;
+}
+
+/* Keep the add action visually lighter than the emoji entries while
+   preserving the same fixed-width icon slot for title alignment. */
+.menu-icon-add {
+  opacity: 0.7;
+}
+
+.menu-icon-add svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.menu-label {
+  flex: 1;
+  text-align: left;
 }
 
 .menu-divider {
