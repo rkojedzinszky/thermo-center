@@ -7,6 +7,17 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 
 const navigationStyles = navigationSource.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
 
+// jsdom resolves rem values to px in computed styles. Compare lengths in
+// pixels so the assertions do not depend on the source unit.
+function toPixels(value: string): number {
+  const amount = Number.parseFloat(value)
+  if (value.endsWith('rem')) {
+    const rootFontSize = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+    return amount * (Number.isFinite(rootFontSize) ? rootFontSize : 16)
+  }
+  return amount
+}
+
 describe('Navigation Dropdown Visibility', () => {
   let wrapper: ReturnType<typeof mount>
 
@@ -285,9 +296,9 @@ describe('Navigation menu alignment', () => {
     const slotStyles = icons.map((icon) => {
       const style = window.getComputedStyle(icon as HTMLElement)
       return {
-        width: style.width,
-        minWidth: style.minWidth,
-        height: style.height,
+        width: toPixels(style.width),
+        minWidth: toPixels(style.minWidth),
+        height: toPixels(style.height),
         display: style.display,
         justifyContent: style.justifyContent,
       }
@@ -295,10 +306,11 @@ describe('Navigation menu alignment', () => {
 
     expect(new Set(slotStyles.map((style) => JSON.stringify(style))).size).toBe(1)
     expect(slotStyles[0]).toEqual({
-      width: '1.25rem',
-      minWidth: '1.25rem',
-      height: '1.25rem',
-      display: 'inline-flex',
+      width: toPixels('1.25rem'),
+      minWidth: toPixels('1.25rem'),
+      height: toPixels('1.25rem'),
+      // Flex items blockify `inline-flex` to `flex` per the CSS spec.
+      display: expect.stringMatching(/^(inline-)?flex$/),
       justifyContent: 'center',
     })
   })
@@ -316,7 +328,7 @@ describe('Navigation menu alignment', () => {
     const iconStyle = window.getComputedStyle(icon as HTMLElement)
     const svgStyle = window.getComputedStyle(svg as SVGElement)
     expect(iconStyle.opacity).toBe('0.7')
-    expect(svgStyle.width).toBe('0.8rem')
-    expect(svgStyle.height).toBe('0.8rem')
+    expect(toPixels(svgStyle.width)).toBe(toPixels('0.8rem'))
+    expect(toPixels(svgStyle.height)).toBe(toPixels('0.8rem'))
   })
 })

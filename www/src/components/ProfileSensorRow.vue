@@ -13,7 +13,6 @@ import {
   SECONDS_PER_DAY,
   SLOT_STEP_SECONDS,
   SLOTS_PER_DAY,
-  formatClock,
   parseStart,
   snapToStep,
   validateStart,

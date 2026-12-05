@@ -103,12 +103,8 @@ function onTableTouchEnd() {
 }
 
 // Type guards
-function isSensor(item: DataItem): item is THSensor {
+function isSensor(_item: DataItem): _item is THSensor {
   return props.dataType === 'sensor'
-}
-
-function isControl(item: DataItem): item is Control {
-  return props.dataType === 'control'
 }
 
 const columns = computed(() => {
