@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"periph.io/x/periph/conn/spi"
+	"periph.io/x/conn/v3/spi"
 )
 
 // ConfReg enumerates Configuration registers
